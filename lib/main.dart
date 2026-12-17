@@ -1,9 +1,11 @@
-
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'weather_data.dart';
+import 'weather_service.dart';
 
 void main() {
   runApp(const MaterialApp(
+    debugShowCheckedModeBanner: false,
     home: AnimationHome(),
   ));
 }
@@ -22,7 +24,7 @@ class _AnimationHomeState extends State<AnimationHome> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Flutter Animations'),
+        title: const Text('Animations & Weather API'),
         backgroundColor: Colors.blue,
         foregroundColor: Colors.white,
       ),
@@ -57,6 +59,14 @@ class _AnimationHomeState extends State<AnimationHome> {
                 },
                 child: const Text('Part C'),
               ),
+              ElevatedButton(
+                onPressed: () {
+                  setState(() {
+                    selectedPart = 4;
+                  });
+                },
+                child: const Text('Weather'),
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -65,7 +75,9 @@ class _AnimationHomeState extends State<AnimationHome> {
                 ? const ResizeBox()
                 : selectedPart == 2
                     ? const SpinLogo()
-                    : const GalleryPage(),
+                    : selectedPart == 3
+                        ? const GalleryPage()
+                        : const WeatherScreen(),
           ),
         ],
       ),
@@ -212,6 +224,154 @@ class DetailPage extends StatelessWidget {
               color: Colors.white,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// WEATHER API SCREEN
+
+class WeatherScreen extends StatefulWidget {
+  const WeatherScreen({super.key});
+
+  @override
+  State<WeatherScreen> createState() => _WeatherScreenState();
+}
+
+class _WeatherScreenState extends State<WeatherScreen> {
+  final TextEditingController cityController =
+      TextEditingController(text: 'Rawalpindi');
+
+  final WeatherService weatherService = WeatherService();
+
+  WeatherData? weather;
+  bool isLoading = false;
+  String? errorMessage;
+
+  Future<void> searchWeather() async {
+    final city = cityController.text.trim();
+
+    if (city.isEmpty) {
+      setState(() {
+        errorMessage = 'Please enter a city name.';
+        weather = null;
+      });
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+      errorMessage = null;
+      weather = null;
+    });
+
+    try {
+      final result = await weatherService.getWeather(city);
+
+      if (!mounted) return;
+
+      setState(() {
+        weather = result;
+        isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        errorMessage =
+            e.toString().replaceFirst('Exception: ', '');
+        isLoading = false;
+      });
+    }
+  }
+
+  String weatherDescription(int code) {
+    if (code == 0) return 'Clear sky';
+    if ([1, 2, 3].contains(code)) return 'Partly cloudy / overcast';
+    if ([45, 48].contains(code)) return 'Fog';
+    if ([51, 53, 55, 56, 57].contains(code)) return 'Drizzle';
+    if ([61, 63, 65, 66, 67].contains(code)) return 'Rain';
+    if ([71, 73, 75, 77].contains(code)) return 'Snow';
+    if ([80, 81, 82].contains(code)) return 'Rain showers';
+    if ([85, 86].contains(code)) return 'Snow showers';
+    if ([95, 96, 99].contains(code)) return 'Thunderstorm';
+
+    return 'Weather condition unavailable';
+  }
+
+  @override
+  void dispose() {
+    cityController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Weather Information'),
+        backgroundColor: Colors.blue,
+        foregroundColor: Colors.white,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            TextField(
+              controller: cityController,
+              decoration: const InputDecoration(
+                labelText: 'Enter city name',
+                hintText: 'For example: Rawalpindi',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.location_city),
+              ),
+              onSubmitted: (_) => searchWeather(),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: isLoading ? null : searchWeather,
+                child: const Text('Get Weather'),
+              ),
+            ),
+            const SizedBox(height: 20),
+            if (isLoading)
+              const CircularProgressIndicator(),
+            if (errorMessage != null)
+              Text(
+                errorMessage!,
+                style: const TextStyle(color: Colors.red),
+              ),
+            if (weather != null) ...[
+              const Icon(
+                Icons.wb_sunny,
+                size: 65,
+                color: Colors.orange,
+              ),
+              Text(
+                weather!.city,
+                style: const TextStyle(
+                  fontSize: 25,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                '${weather!.temperature.toStringAsFixed(1)} °C',
+                style: const TextStyle(fontSize: 35),
+              ),
+              Text(weatherDescription(weather!.weatherCode)),
+              const Divider(height: 30),
+              Text(
+                'Feels like: ${weather!.feelsLike.toStringAsFixed(1)} °C',
+              ),
+              Text('Humidity: ${weather!.humidity}%'),
+              Text(
+                'Wind speed: ${weather!.windSpeed.toStringAsFixed(1)} km/h',
+              ),
+            ],
+          ],
         ),
       ),
     );
